@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream, mkdir, unlink } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
+import { pipeline, type Readable } from "node:stream";
 import type { MulterFile, StorageEngine } from "../interfaces";
 
 type DestinationCallback = (error: Error | null, destination: string) => void;
@@ -66,9 +66,13 @@ export class DiskStorage implements StorageEngine {
           const finalPath = join(destination, filename);
           const outStream = createWriteStream(finalPath);
 
-          file.stream.pipe(outStream);
-          outStream.on("error", callback);
-          outStream.on("finish", () => {
+          // pipeline, not pipe: an aborted upload or a write error must reach the
+          // callback, and the partial file must not stay on disk.
+          pipeline(file.stream, outStream, (err) => {
+            if (err) {
+              unlink(finalPath, () => callback(err));
+              return;
+            }
             callback(null, {
               destination,
               filename,
