@@ -8,9 +8,10 @@ import {
   UploadedFile,
   UseInterceptors,
 } from "@nestjs/common";
-import { FileInterceptor, type StorageEngine } from "../../../src";
+import { FileInterceptor, FilesInterceptor, type StorageEngine } from "../../../src";
 
 export const truncatedDir = mkdtempSync(join(tmpdir(), "busboy-truncated-"));
+export const maxCountDir = mkdtempSync(join(tmpdir(), "busboy-maxcount-"));
 export const abortedDir = mkdtempSync(join(tmpdir(), "busboy-aborted-"));
 
 // Fails without reading the file stream, like a storage backend that is down.
@@ -53,5 +54,17 @@ export class AppController {
   @UseInterceptors(FileInterceptor("file", { dest: abortedDir }))
   aborted(@UploadedFile() file: unknown) {
     return { reached: !!file };
+  }
+
+  @Post("max-count-memory")
+  @UseInterceptors(FilesInterceptor("file", 1))
+  maxCountMemory() {
+    return { reached: true };
+  }
+
+  @Post("max-count-disk")
+  @UseInterceptors(FilesInterceptor("file", 1, { dest: maxCountDir }))
+  maxCountDisk() {
+    return { reached: true };
   }
 }

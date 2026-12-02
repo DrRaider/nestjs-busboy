@@ -52,6 +52,10 @@ export function parseMultipart(
     // upload removes all of them (multer does the same).
     const stored: MulterFile[] = [];
     const fileStreams = new Set<Readable>();
+    // Files let through per field, counted when they arrive: counting stored files
+    // let a second file in while the first one was still being written (multer
+    // counts the same way, before fileFilter).
+    const accepted = new Map<string, number>();
     const body: Record<string, string | string[]> = {};
     const pending: Promise<void>[] = [];
     let firstError: Error | null = null;
@@ -128,8 +132,7 @@ export function parseMultipart(
 
         // array mode: check maxCount
         if (mode === "array" && constraints.maxCount != null) {
-          const existing = files.filter((f) => f.fieldname === fieldname).length;
-          if (existing >= constraints.maxCount) {
+          if ((accepted.get(fieldname) ?? 0) >= constraints.maxCount) {
             fileStream.resume();
             fail(new Error(busboyExceptions.LIMIT_FILE_COUNT));
             return;
@@ -145,8 +148,7 @@ export function parseMultipart(
             return;
           }
           if (fieldDef.maxCount != null) {
-            const existing = files.filter((f) => f.fieldname === fieldname).length;
-            if (existing >= fieldDef.maxCount) {
+            if ((accepted.get(fieldname) ?? 0) >= fieldDef.maxCount) {
               fileStream.resume();
               fail(new Error(busboyExceptions.LIMIT_FILE_COUNT));
               return;
@@ -154,6 +156,7 @@ export function parseMultipart(
           }
         }
 
+        accepted.set(fieldname, (accepted.get(fieldname) ?? 0) + 1);
         const fileInfo = { fieldname, originalname, encoding, mimetype };
         fileStreams.add(fileStream);
 

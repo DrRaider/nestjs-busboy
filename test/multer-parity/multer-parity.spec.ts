@@ -5,7 +5,7 @@ import type { INestApplication } from "@nestjs/common";
 import { FastifyAdapter } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { request, spec } from "pactum";
-import { abortedDir, truncatedDir } from "./app/app.controller";
+import { abortedDir, maxCountDir, truncatedDir } from "./app/app.controller";
 import { AppModule } from "./app/app.module";
 
 // Behaviours multer has and a busboy rewrite must keep: errors raised while a file
@@ -25,6 +25,7 @@ describe("Multer parity - Fastify", () => {
   afterAll(async () => {
     await app.close();
     await rm(truncatedDir, { recursive: true, force: true });
+    await rm(maxCountDir, { recursive: true, force: true });
     await rm(abortedDir, { recursive: true, force: true });
   });
 
@@ -63,6 +64,20 @@ describe("Multer parity - Fastify", () => {
       .toss();
     expect(await readdir(truncatedDir)).toEqual([]);
   });
+
+  it.each(["memory", "disk"])(
+    "second file over maxCount is rejected (%s storage)",
+    async (storage) => {
+      await spec()
+        .post(`/max-count-${storage}`)
+        .withFile("file", join(process.cwd(), "package.json"))
+        .withFile("file", join(process.cwd(), "biome.json"))
+        .expectStatus(400)
+        .expectJsonMatch({ message: "Too many files" })
+        .toss();
+      expect(await readdir(maxCountDir)).toEqual([]);
+    },
+  );
 
   it("upload aborted by the client removes its partial file", async () => {
     const boundary = "abortboundary";
