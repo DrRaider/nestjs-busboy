@@ -16,6 +16,16 @@ jobs:
       - uses: dependabot/fetch-metadata@v3
         id: metadata
 
+      # Bring non-major updates up to date with the base branch when GitHub can
+      # do so cleanly. If there are real conflicts, leave them for manual resolution.
+      - if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        name: Update Dependabot branch
+        run: gh pr update-branch "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
       # `main` requires an approving review, so human PRs get reviewed. Dependabot
       # PRs are approved here instead, which is what exempts them from that rule.
       # Requires "Allow GitHub Actions to create and approve pull requests".
